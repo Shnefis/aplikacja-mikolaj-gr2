@@ -2,9 +2,15 @@ import streamlit as st
 import matplotlib.pyplot as plt
 import matplotlib.patches as patches
 import numpy as np
+import io
+import base64
 
 # Konfiguracja strony Streamlit
 st.set_page_config(page_title="Kreator Świętego Mikołaja", page_icon="🎅", layout="centered")
+
+# Inicjalizacja stanu przycisku w pamięci sesji
+if "bad_apple_aktywny" not in st.session_state:
+    st.session_state.bad_apple_aktywny = False
 
 def narysuj_mikolaja(
     kolor_stroju='#d62828', 
@@ -20,14 +26,15 @@ def narysuj_mikolaja(
     szerokosc_ekranu = 10
     wysokosc_ekranu = 10
     
-    # Stałe kolory
-    kolor_sniegu = '#f0f8ff'      # Złamana biel
-    kolor_skory = '#ffcdb2'       # Kolor twarzy
-    kolor_paska = '#1d1e2c'       # Ciemny grafit
-    kolor_klamry = '#fcbf49'      # Złoty
+    kolor_sniegu = '#f0f8ff'
+    kolor_skory = '#ffcdb2'
+    kolor_paska = '#1d1e2c'
+    kolor_klamry = '#fcbf49'
 
     # --- 2. INICJALIZACJA PŁÓTNA I TŁA ---
     fig, ax = plt.subplots(figsize=(8, 8))
+    # Usuwamy całkowicie marginesy wokół wykresu, aby idealnie dopasować współrzędne wideo
+    fig.subplots_adjust(left=0, right=1, bottom=0, top=1)
     ax.set_xlim(0, szerokosc_ekranu)
     ax.set_ylim(0, wysokosc_ekranu)
     ax.set_aspect('equal')
@@ -39,11 +46,11 @@ def narysuj_mikolaja(
     ax.add_patch(niebo)
     ax.add_patch(ziemia)
 
-    # Księżyc w tle
-    ksiezyc = patches.Circle((8.2, 8.2), 0.8, facecolor='#fefae0', alpha=0.9, zorder=2)
+    # Księżyc w tle (środek w punkcie x=8.2, y=8.2, promień r=0.85)
+    ksiezyc = patches.Circle((8.2, 8.2), 0.85, facecolor='#fefae0', alpha=0.95, zorder=2)
     ax.add_patch(ksiezyc)
 
-    # --- 3. RYSOWANIE CHOINEK W TLE (PĘTLA + INSTRUKCJA IF) ---
+    # --- 3. RYSOWANIE CHOINEK W TLE ---
     pozycje_choinek = [1.3, 8.7]
     
     for x_choinki in pozycje_choinek:
@@ -65,7 +72,7 @@ def narysuj_mikolaja(
                 gwiazdka = patches.RegularPolygon((x_choinki, y_start + 1.15), numVertices=5, radius=0.2, facecolor=kolor_klamry, zorder=5)
                 ax.add_patch(gwiazdka)
 
-    # --- 4. POJAZD I PRZESUNIĘCIE POSTACI (INSTRUKCJA IF / ELIF) ---
+    # --- 4. POJAZD I PRZESUNIĘCIE POSTACI ---
     if pojazd == 'Sanie':
         dy = 0.75
         srodek_x = 5.4
@@ -80,13 +87,8 @@ def narysuj_mikolaja(
         ax.add_patch(wspornik2)
         
         punkty_san = [
-            [2.1, 3.6],
-            [3.2, 3.6],
-            [3.6, 3.1],
-            [6.4, 3.1],
-            [7.3, 3.5],
-            [6.9, 2.55],
-            [2.6, 2.55]
+            [2.1, 3.6], [3.2, 3.6], [3.6, 3.1], [6.4, 3.1],
+            [7.3, 3.5], [6.9, 2.55], [2.6, 2.55]
         ]
         korpus_san = patches.Polygon(punkty_san, closed=True, facecolor=kolor_stroju, edgecolor='#1d1e2c', lw=2, zorder=10)
         ozdoba_san = patches.Rectangle((2.6, 2.75), 4.3, 0.12, facecolor=kolor_klamry, zorder=11)
@@ -292,11 +294,12 @@ def narysuj_mikolaja(
         platek = patches.Circle((x_snieg, y_snieg), promien, facecolor='#ffffff', alpha=przezroczystosc, zorder=12)
         ax.add_patch(platek)
 
-    plt.title("Wesołych Świąt!", fontsize=18, fontweight='bold', color='#1d3557', pad=15)
-    plt.tight_layout()
-    
-    # Zwracamy obiekt figury (fig) zamiast plt.show()
-    return fig
+    # Zapisujemy obraz do bufora pamięci (PNG), aby nałożyć na niego warstwę HTML z wideo księżyca
+    buf = io.BytesIO()
+    fig.savefig(buf, format="png", dpi=150)
+    plt.close(fig)
+    buf.seek(0)
+    return base64.b64encode(buf.read()).decode("utf-8")
 
 
 # --- 9. INTERFEJS STREAMLIT ---
@@ -328,8 +331,14 @@ skala_brzucha = st.sidebar.slider("Rozmiar brzucha:", min_value=0.7, max_value=1
 skala_worka = st.sidebar.slider("Rozmiar worka:", min_value=0.5, max_value=1.6, value=1.0, step=0.05)
 ilosc_sniegu = st.sidebar.slider("Ilość śniegu:", min_value=0, max_value=500, value=120, step=10)
 
-# Generowanie i wyświetlanie wykresu w głównym oknie
-figura = narysuj_mikolaja(
+st.sidebar.header("🍎 Easter Egg (Księżyc)")
+etykieta_przycisku = "⏹️ Wyłącz Bad Apple na księżycu" if st.session_state.bad_apple_aktywny else "▶️ Włącz Bad Apple na księżycu"
+if st.sidebar.button(etykieta_przycisku, use_container_width=True):
+    st.session_state.bad_apple_aktywny = not st.session_state.bad_apple_aktywny
+    st.rerun()
+
+# Generowanie zakodowanego obrazu sceny
+obraz_base64 = narysuj_mikolaja(
     kolor_stroju=kolor_stroju,
     kolor_tla=kolor_tla,
     kolor_worka=kolor_worka,
@@ -340,5 +349,46 @@ figura = narysuj_mikolaja(
     ilosc_sniegu=ilosc_sniegu
 )
 
-st.pyplot(figura)
-plt.close(figura)  # Zwalniamy pamięć po wyrenderowaniu wykresu
+# Bezpośredni strumień wideo Bad Apple!! (wyciszony, zapętlony)
+bad_apple_url = "https://ia800908.us.archive.org/20/items/TouhouBadApple/Touhou%20-%20Bad%20Apple.mp4"
+
+# Współrzędne księżyca na wykresie 10x10: środek (8.2, 8.2), promień 0.85 -> w procentach od góry i od lewej:
+# Od lewej: (8.2 - 0.85) / 10 = 73.5%
+# Od góry:  (10 - (8.2 + 0.85)) / 10 = 9.5%
+# Średnica: (2 * 0.85) / 10 = 17.0%
+warstwa_wideo = ""
+if st.session_state.bad_apple_aktywny:
+    warstwa_wideo = f"""
+    <div style="
+        position: absolute;
+        left: 73.5%;
+        top: 9.5%;
+        width: 17.0%;
+        height: 17.0%;
+        border-radius: 50%;
+        overflow: hidden;
+        opacity: 0.20;
+        mix-blend-mode: multiply;
+        pointer-events: none;
+        box-shadow: inset 0 0 8px rgba(0,0,0,0.4);
+    ">
+        <video autoplay loop muted playsinline style="
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            filter: contrast(140%) grayscale(100%);
+        ">
+            <source src="{bad_apple_url}" type="video/mp4">
+        </video>
+    </div>
+    """
+
+# Wyświetlamy całą scenę w responsywnym kontenerze HTML
+html_scena = f"""
+<div style="position: relative; width: 100%; max-width: 680px; margin: 0 auto; border-radius: 12px; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.2);">
+    <img src="data:image/png;base64,{obraz_base64}" style="width: 100%; display: block;" />
+    {warstwa_wideo}
+</div>
+"""
+
+st.markdown(html_scena, unsafe_allow_html=True)
